@@ -1,0 +1,452 @@
+<title>PlateSpell</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* Layout: a control rail on the left (state, district, series, word check) beside a results column of real-looking HSRP plates */
+:root{
+  --bg:#eef1f6; --surface:#ffffff; --fg:#14192a; --muted:#5b6478; --line:#d5dbe6;
+  --accent:#1d4fa8; --accent-soft:#e3ebf8; --hl:#c2410c; --ok:#15803d; --warn:#b45309;
+  --plate:#fbfbf8; --plate-ink:#111; --plate-edge:#1b1b1b;
+  --f-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1322; --surface:#161d30; --fg:#e7ebf4; --muted:#9aa4bb; --line:#2a3450;
+  --accent:#7aa5f0; --accent-soft:#1d2a4a; --hl:#fb923c; --ok:#4ade80; --warn:#fbbf24;
+  --plate:#f4f4ef; --plate-ink:#111; --plate-edge:#000; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1322; --surface:#161d30; --fg:#e7ebf4; --muted:#9aa4bb; --line:#2a3450;
+  --accent:#7aa5f0; --accent-soft:#1d2a4a; --hl:#fb923c; --ok:#4ade80; --warn:#fbbf24;
+  --plate:#f4f4ef; --plate-ink:#111; --plate-edge:#000; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;margin-bottom:24px}
+h1{font-family:var(--f-display);font-weight:700;font-size:clamp(2rem,5vw,2.8rem);line-height:1;margin:0;letter-spacing:.01em}
+h1 span{color:var(--accent)}
+.tag{color:var(--muted);margin:6px 0 0;max-width:60ch}
+h2{font-family:var(--f-display);font-weight:600;font-size:1.45rem;margin:0;text-wrap:balance}
+h3{font-family:var(--f-display);font-weight:600;font-size:1.1rem;margin:0 0 8px;letter-spacing:.02em}
+.sub{color:var(--muted);margin:2px 0 0;font-size:.93rem}
+.layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:24px;align-items:start}
+@media (max-width:860px){.layout{grid-template-columns:minmax(0,1fr)}}
+.rail{display:flex;flex-direction:column;gap:16px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px)}
+@media (max-width:860px){.rail{position:static}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:14px}
+.field:last-child{margin-bottom:0}
+label{font-size:.78rem;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+select,input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:9px 11px;width:100%}
+select:focus,input:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input.code{font-family:var(--f-display);font-size:1.15rem;letter-spacing:.12em;text-transform:uppercase}
+.hint{font-size:.82rem;color:var(--muted);margin:0}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--bg);border:1px solid var(--line);border-radius:9px}
+.seg button{font:600 1.15rem/1.1 var(--f-display);letter-spacing:.08em;color:var(--muted);background:transparent;border:0;border-radius:6px;padding:7px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+.seg button small{font:500 .72rem/1 var(--f-body);letter-spacing:.03em;text-transform:none}
+.seg button[aria-checked="true"]{background:var(--surface);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.legend{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.key{border:1px solid var(--line);border-radius:7px;text-align:center;padding:6px 2px;background:var(--bg)}
+.key b{display:block;font-family:var(--f-display);font-size:1.3rem;line-height:1.1}
+.key span{font-size:.78rem;color:var(--accent);font-weight:600}
+.key.off{opacity:.45}.key.off span{color:var(--muted)}
+.results{display:flex;flex-direction:column;gap:28px;min-width:0}
+section .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 16px;margin-bottom:14px}
+.count{font-family:var(--f-display);font-size:1rem;color:var(--muted);font-variant-numeric:tabular-nums}
+/* HSRP plate */
+.plate{display:inline-flex;align-items:stretch;background:var(--plate);border:2.5px solid var(--plate-edge);border-radius:6px;box-shadow:inset 0 0 0 2px var(--plate),inset 0 0 0 3px #999;overflow:hidden;max-width:100%}
+.plate .ind{background:#1d4fa8;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0 5px;font:700 .62rem/1 var(--f-body);letter-spacing:.04em}
+.plate .ind i{width:13px;height:13px;border-radius:50%;background:radial-gradient(circle,#9ec5ff 0 30%,#5d8fe0 31% 60%,#c9dbff 61%);display:block}
+.plate .txt{font-family:var(--f-display);font-weight:700;color:var(--plate-ink);font-size:1.75rem;line-height:1;padding:7px 11px 6px;letter-spacing:.06em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.plate .txt .gap{display:inline-block;width:.32em}
+.plate .txt .hl{color:#c2410c;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}
+.plate .txt .ph{color:#b9b9b2}
+.plate.big .txt{font-size:clamp(2rem,6vw,2.9rem);padding:10px 16px 8px}
+.langcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:18px;align-items:start}
+.langcol{display:flex;flex-direction:column;gap:10px;min-width:0}
+.langcol .lhead{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--accent);padding-bottom:6px}
+.langcol .lhead h3{margin:0;font-size:1.25rem}
+.langcol .plate .txt{font-size:1.35rem;padding:6px 9px 5px}
+.codes{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.code-chip{border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--bg);display:flex;flex-direction:column;gap:1px;min-width:0}
+.code-chip.me{border-color:var(--accent);background:var(--accent-soft)}
+.code-chip b{font-family:var(--f-display);font-size:1.1rem;letter-spacing:.06em}
+.code-chip b em{font-style:normal;color:var(--hl)}
+.code-chip span{font-size:.78rem;color:var(--muted)}
+.fixed{flex-direction:column;align-items:stretch}
+.fixed .top{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.word{font-family:var(--f-display);font-weight:700;font-size:1.5rem;letter-spacing:.06em;line-height:1}
+.num{font-family:var(--f-display);font-size:1rem;color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.05em}
+.note{font-size:.82rem;color:var(--muted);margin:0}
+.pill{display:inline-block;font-size:.72rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+.pill.warn{background:transparent;border:1px solid var(--warn);color:var(--warn)}
+.fixed{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center}
+.reads{font-size:.95rem}
+.reads b{font-family:var(--f-display);font-size:1.3rem;letter-spacing:.08em}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 10px;font-size:.88rem;display:flex;gap:8px;align-items:baseline}
+.chip b{font-family:var(--f-display);font-size:1.15rem;letter-spacing:.05em}
+.chip span{color:var(--muted);font-size:.8rem}
+.verdict{margin-top:12px;font-size:.92rem;display:flex;flex-direction:column;gap:8px}
+.verdict .yes{color:var(--ok);font-weight:600}
+.verdict .no{color:var(--hl);font-weight:600}
+.verdict .plate .txt{font-size:1.35rem}
+button.more{font:inherit;font-weight:600;color:var(--accent);background:transparent;border:1px solid var(--accent);border-radius:7px;padding:8px 16px;cursor:pointer;margin-top:14px}
+button.more:hover{background:var(--accent-soft)}
+.notice{border-left:3px solid var(--warn);background:var(--surface);padding:12px 14px;border-radius:0 8px 8px 0;font-size:.9rem}
+.notice a{color:var(--accent);font-weight:600}
+.empty{color:var(--muted);font-size:.92rem;padding:14px;border:1px dashed var(--line);border-radius:10px}
+@media (prefers-reduced-motion:no-preference){.card{transition:border-color .15s}.card:hover{border-color:var(--accent)}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Plate<span>Spell</span></h1>
+      <p class="tag">Find the choice number that turns your registration plate into a word. Pick your state and district, then book the number you like on Parivahan.</p>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="rail">
+      <div class="panel">
+        <div class="field">
+          <label for="state">State / UT</label>
+          <select id="state"></select>
+        </div>
+        <div class="field" id="districtField">
+          <label for="district">District (RTO)</label>
+          <select id="district"></select>
+        </div>
+        <div class="field">
+          <label for="rto">RTO code</label>
+          <input id="rto" class="code" maxlength="3" autocomplete="off" placeholder="01">
+          <p class="hint" id="rtoHint">Filled from your district. Edit it if your RC shows a different code.</p>
+        </div>
+        <div class="field">
+          <label for="series">Current series <span style="text-transform:none;letter-spacing:0;font-weight:400">(optional)</span></label>
+          <input id="series" class="code" maxlength="2" autocomplete="off" placeholder="e.g. FX">
+          <p class="hint">The 2 letters your RTO is issuing now. Add them to find words that run from the letters into the number.</p>
+        </div>
+        <div class="field">
+          <label id="zLabel">Number printed as</label>
+          <div class="seg" role="radiogroup" aria-labelledby="zLabel">
+            <button type="button" role="radio" id="zOn">0816<small>with zeros</small></button>
+            <button type="button" role="radio" id="zOff">816<small>as is</small></button>
+          </div>
+          <p class="hint">Look at a recent HSRP plate with a short number in your district. Not sure? Keep "with zeros". A 4-letter word like BOSS reads the same either way.</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Check a word</h3>
+        <input id="check" class="code" maxlength="12" autocomplete="off" placeholder="Type a word, e.g. BUS">
+        <div class="verdict" id="verdict"></div>
+      </div>
+
+      <div class="panel">
+        <h3>Digits that count as letters</h3>
+        <div class="legend" id="legend"></div>
+      </div>
+    </aside>
+
+    <main class="results">
+      <section id="fixedSec">
+        <div class="head"><div><h2>Your fixed part</h2><p class="sub">The state and RTO code come with your address. You can't change them.</p></div></div>
+        <div class="panel fixed" id="fixed"></div>
+      </section>
+
+      <section>
+        <div class="head">
+          <div><h2>Numbers that spell a word</h2><p class="sub">These work in any series, because the word sits inside the 4-digit number you buy.</p></div>
+          <span class="count" id="numCount"></span>
+        </div>
+        <div class="langcols" id="numCols"></div>
+      </section>
+
+      <section id="comboSec" hidden>
+        <div class="head">
+          <div><h2 id="comboTitle">Series + number words</h2><p class="sub">The word starts in your series letters and ends in the 4-digit number you buy.</p></div>
+          <span class="count" id="comboCount"></span>
+        </div>
+        <input id="comboFilter" autocomplete="off" placeholder="Filter words, e.g. BUS" style="margin-bottom:12px;max-width:320px">
+        <div class="grid" id="comboGrid"></div>
+        <button class="more" id="comboMore" type="button">Show more</button>
+      </section>
+      <div class="empty" id="comboHint">Know the series your RTO is issuing now? Enter it on the left to see words that run from the series letters into the number.</div>
+
+      <div class="notice">
+        These are ideas, not live availability. Check and book a number on the official
+        <a href="https://fancy.parivahan.gov.in/" target="_blank" rel="noopener">Parivahan fancy number portal</a>.
+        Popular numbers can go to e-auction. Plates must use the standard HSRP font, so the word has to come from the characters themselves, never from styling.
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+const AUTO = __AUTO__;
+
+const MAP = {I:'1',L:'1',Z:'2',S:'5',G:'6',B:'8',O:'0'};
+const READ = {'0':['O'],'1':['I','L'],'2':['Z'],'5':['S'],'6':['G'],'8':['B']};
+const LEGEND = [['1','I / L'],['2','Z'],['3','—'],['4','—'],['5','S'],['6','G'],['7','—'],['8','B'],['9','—'],['0','O']];
+
+const STATES = [
+ ['AN','Andaman & Nicobar'],['AP','Andhra Pradesh'],['AR','Arunachal Pradesh'],['AS','Assam'],['BR','Bihar'],
+ ['CG','Chhattisgarh'],['CH','Chandigarh'],['DD','Dadra & Nagar Haveli and Daman & Diu'],['DL','Delhi'],['GA','Goa'],
+ ['GJ','Gujarat'],['HR','Haryana'],['HP','Himachal Pradesh'],['JK','Jammu & Kashmir'],['JH','Jharkhand'],
+ ['KA','Karnataka'],['KL','Kerala'],['LA','Ladakh'],['LD','Lakshadweep'],['MP','Madhya Pradesh'],
+ ['MH','Maharashtra'],['MN','Manipur'],['ML','Meghalaya'],['MZ','Mizoram'],['NL','Nagaland'],
+ ['OD','Odisha'],['PB','Punjab'],['PY','Puducherry'],['RJ','Rajasthan'],['SK','Sikkim'],
+ ['TN','Tamil Nadu'],['TG','Telangana'],['TR','Tripura'],['UP','Uttar Pradesh'],['UK','Uttarakhand'],['WB','West Bengal']
+];
+
+const DISTRICTS = {
+ BR: [['Patna','01'],['Gaya','02'],['Bhojpur (Arrah)','03'],['Saran (Chhapra)','04'],['East Champaran (Motihari)','05'],
+  ['Muzaffarpur','06'],['Darbhanga','07'],['Munger','08'],['Begusarai','09'],['Bhagalpur','10'],['Purnia','11'],
+  ['Saharsa','19'],['Nalanda (Bihar Sharif)','21'],['West Champaran (Bettiah)','22'],['Rohtas (Sasaram)','24'],
+  ['Jehanabad','25'],['Aurangabad','26'],['Nawada','27'],['Gopalganj','28'],['Siwan','29'],['Sitamarhi','30'],
+  ['Vaishali (Hajipur)','31'],['Madhubani','32'],['Samastipur','33'],['Khagaria','34'],['Kishanganj','37'],
+  ['Araria','38'],['Katihar','39'],['Madhepura','43'],['Buxar','44'],['Kaimur (Bhabua)','45'],['Jamui','46'],
+  ['Supaul','50'],['Banka','51'],['Sheikhpura','52'],['Lakhisarai','53'],['Sheohar','55'],['Arwal','56']]
+};
+
+// Hand-picked words made only from plate letters (B G I L O S Z), by language, with meanings.
+const LANG_WORDS = {
+ English: [['BOSS','The classic'],['BIG',''],['LOL',''],['SOLO',''],['BLOG',''],['LOGO',''],['ZOO',''],['ZZZ','Sleepy'],
+  ['LOLZ',''],['BOZO',''],['GIG',''],['GIGS',''],['BOB',''],['BOO',''],['BIO',''],['BIZ',''],['SOS',''],['SIS',''],
+  ['BOIL',''],['SOIL',''],['LOSS',''],['BILL',''],['GILL',''],['SILO',''],['BLOB',''],['GLOB',''],['BIOS',''],['LOGS',''],
+  ['ZOOS',''],['SLOG',''],['LOG',''],['LOB',''],['BIB',''],['GOO',''],['ZIG',''],['LIZ',''],['OILS',''],['OSLO',''],
+  ['GO',''],['SO',''],['IS','']],
+ Hindi: [['BOLO','bolo: speak'],['BOLI','boli: language, or a bid'],['GOLI','goli: bullet, pill'],['BIBI','bibi: wife'],
+  ['GOBI','gobi: cauliflower'],['LOG','log: people'],['BOL','bol: speak'],['GOL','gol: round'],['ISS','iss: this'],
+  ['SO','so: sleep'],['LO','lo: take']],
+ Bhojpuri: [['BOLI','boli: speech, as in Bhojpuri boli'],['GOLI','goli: bullet, pill'],['BOL','bol: speak'],['LOG','log: people'],['GOL','gol: round']],
+ Punjabi: [['GILL','Gill: Punjabi surname'],['BOLI','boli: Punjabi folk couplet'],['BIBI','bibi: respected lady'],['BOL','bol: words of a song'],['GOLI','goli: bullet']],
+ Bengali: [['BOLO','bolo: say'],['BOSO','boso: sit'],['GOLI','goli: lane'],['BIBI','bibi: wife'],['GOL','gol: round, goal']],
+ Gujarati: [['BOLO','bolo: speak'],['GOL','gol: jaggery']],
+ Marathi: [['BOL','bol: speak'],['GOL','gol: round'],['GOLI','goli: pill']],
+ Kannada: [['BISI','bisi: hot, as in bisi bele bath'],['BILI','bili: white']],
+ Malayalam: [['BOLI','boli: Kerala sweet']],
+ Tamil: [['GOLI','goli: as in goli soda']]
+};
+// English + Hindi everywhere, plus the state's most spoken other language.
+const STATE_LANG = {AN:'Bengali',AP:'Telugu',AS:'Assamese',BR:'Bhojpuri',CG:'Chhattisgarhi',CH:'Punjabi',DD:'Gujarati',
+ DL:'Punjabi',GA:'Konkani',GJ:'Gujarati',HR:'Haryanvi',JK:'Kashmiri',KA:'Kannada',KL:'Malayalam',LA:'Ladakhi',LD:'Malayalam',
+ MH:'Marathi',MN:'Manipuri',ML:'Khasi',MZ:'Mizo',NL:'Nagamese',OD:'Odia',PB:'Punjabi',PY:'Tamil',RJ:'Rajasthani',SK:'Nepali',
+ TN:'Tamil',TG:'Telugu',TR:'Bengali',WB:'Bengali'};
+
+const $ = s => document.querySelector(s);
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const toDigits = w => [...w].map(c => MAP[c]).join('');
+// With zeros printed, the number always shows 4 digits, so the word part must be exactly 4 letters.
+// Printed as is, a leading zero disappears, so the word part can't start with O.
+const numOk = p => p.length >= 1 && p.length <= 4 && [...p].every(c => MAP[c]) && p !== 'OOOO'
+  && (state.zeros ? p.length === 4 : p[0] !== 'O');
+const seriesOk = s => /^[A-HJ-NP-Z]{1,2}$/.test(s);
+
+const state = { st:'BR', rto:'01', series:'', zeros:true, comboLimit:24 };
+try { const saved = JSON.parse(localStorage.getItem('platespell') || 'null'); if (saved && saved.st) Object.assign(state, saved, {comboLimit:24}); } catch(e) {}
+const save = () => { try { localStorage.setItem('platespell', JSON.stringify({st:state.st, rto:state.rto, series:state.series, zeros:state.zeros})); } catch(e) {} };
+
+// Plate HTML. segs: [{t:text, hl:[indexes], ph:bool}]
+function plate(segs, big){
+  const parts = segs.map(s => {
+    const chars = [...s.t].map((c,i) => {
+      const cls = (s.ph || (s.phIdx && s.phIdx.includes(i))) ? 'ph' : (s.hl && s.hl.includes(i) ? 'hl' : '');
+      return cls ? `<span class="${cls}">${esc(c)}</span>` : esc(c);
+    }).join('');
+    return chars;
+  }).join('<span class="gap"></span>');
+  return `<div class="plate${big?' big':''}"><div class="ind"><i></i>IND</div><div class="txt">${parts}</div></div>`;
+}
+const all = n => Array.from({length:n}, (_,i) => i);
+const seriesSeg = (hl) => state.series ? {t:state.series, hl:hl||[]} : {t:'XX', ph:true};
+
+// Readings of the fixed part (state + RTO): stop at the first digit that isn't a letter.
+function fixedReadings(st = state.st, rto = state.rto){
+  let outs = [st]; let full = true;
+  for (const c of rto){
+    if (/[A-Z]/.test(c)) { outs = outs.map(o => o + c); continue; }
+    const r = READ[c]; if (!r) { full = false; break; }
+    outs = outs.flatMap(o => r.map(x => o + x));
+  }
+  return { outs, full };
+}
+
+function renderFixed(){
+  const { outs, full } = fixedReadings();
+  const words = prefixWords(outs);
+  const hlLen = words.length ? Math.max(...words.map(w => w.length)) : 0;
+  const stHl = all(Math.min(2, hlLen)), rtoHl = all(Math.max(0, hlLen - 2));
+  const readText = [...state.st].join('') + ' ' + [...state.rto].map(c => READ[c] ? READ[c].join('/') : (/[A-Z]/.test(c) ? c : c)).join(' ');
+  let html = `<div class="top"><div>${plate([{t:state.st, hl:stHl},{t:state.rto||'??', hl:rtoHl},seriesSeg(),{t:'0000', ph:true}], true)}</div>`;
+  html += `<div class="reads">`;
+  if (words.length) {
+    html += `<div>Your plate already starts with <b>${words.map(esc).join(' / ')}</b>.</div>`;
+    html += `<div class="note">${esc(state.st)} ${esc(state.rto)} reads as ${esc(readText)}. Pair it with a number word below, like ${esc(words[0])} … BOSS.</div>`;
+  } else {
+    html += `<div>The fixed part reads <b>${esc(readText)}</b>.</div>`;
+    html += `<div class="note">${full ? 'No word starts here, so the number does the talking.' : 'It contains a digit that is not a letter (3, 4, 7 or 9), so the word has to come from the series and number.'}</div>`;
+  }
+  html += `</div></div>`;
+  // Every district code in this state that spells something
+  const list = DISTRICTS[state.st];
+  if (list){
+    const hits = list.map(([name, code]) => ({name, code, words: prefixWords(fixedReadings(state.st, code).outs)})).filter(h => h.words.length);
+    html += `<div><h3 style="margin-top:6px">${esc(STATES.find(s => s[0] === state.st)[1])} codes that spell a word</h3>`;
+    html += hits.length ? `<div class="codes">${hits.map(h => {
+      const w = h.words[h.words.length - 1];
+      return `<div class="code-chip${h.code === state.rto ? ' me' : ''}"><b>${esc(state.st)} ${esc(h.code)} · <em>${esc(w)}</em></b><span>${esc(h.name)}</span></div>`;
+    }).join('')}</div>` : `<p class="note">No district code in this state starts a word.</p>`;
+    html += `</div>`;
+  }
+  $('#fixed').innerHTML = html;
+}
+function prefixWords(outs){
+  return AUTO.prefix.filter(w => w.length >= 3 && outs.some(o => o.startsWith(w))).sort((a,b) => a.length - b.length);
+}
+
+function renderNumbers(){
+  const langs = ['English', 'Hindi'];
+  if (STATE_LANG[state.st]) langs.push(STATE_LANG[state.st]);
+  let total = 0;
+  $('#numCols').innerHTML = langs.map(lang => {
+    const all4 = LANG_WORDS[lang] || [];
+    const list = all4.filter(([w]) => numOk(w));
+    total += list.length;
+    const cards = list.map(([w, note]) => {
+      const d = toDigits(w);
+      const n = d[0] === '0' ? 'Only works because your plate prints the zero.' : note;
+      return `<div class="card">
+        <div class="row"><span class="word">${esc(w)}</span><span class="num">No. ${d}</span></div>
+        ${plate([{t:state.st},{t:state.rto||'??'},seriesSeg(),{t:d, hl:all(d.length)}])}
+        ${n ? `<p class="note">${esc(n)}</p>` : ''}
+      </div>`;
+    }).join('');
+    let empty = '';
+    if (!list.length) empty = all4.length
+      ? `<div class="empty">All ${esc(lang)} words here are shorter than 4 letters. Switch "Number printed as" to 816 to see them.</div>`
+      : `<div class="empty">No common ${esc(lang)} words fit the plate letters (B, G, I, L, O, S, Z) yet.</div>`;
+    return `<div class="langcol"><div class="lhead"><h3>${esc(lang)}</h3><span class="count">${list.length}</span></div>${cards}${empty}</div>`;
+  }).join('');
+  $('#numCount').textContent = total + ' numbers';
+}
+
+function comboMatches(){
+  const out = [];
+  for (const [w, allSplits] of AUTO.combos){
+    const splits = allSplits.filter(k => numOk(w.slice(k)));
+    if (!splits.length) continue;
+    for (const k of splits){
+      const ser = w.slice(0,k);
+      if (state.series.endsWith(ser)) { out.push({w, k, ser:state.series, label:state.series, num:toDigits(w.slice(k)), hlFrom: state.series.length - k}); break; }
+    }
+  }
+  return out;
+}
+
+function renderCombos(){
+  const on = state.series.length === 2;
+  $('#comboSec').hidden = !on;
+  $('#comboHint').hidden = on;
+  if (!on) return;
+  const f = $('#comboFilter').value.toUpperCase().replace(/[^A-Z]/g,'');
+  let list = comboMatches();
+  if (f) list = list.filter(m => m.w.includes(f));
+  $('#comboTitle').textContent = `Series ${state.series} + number`;
+  $('#comboCount').textContent = list.length + (list.length === 1 ? ' word' : ' words');
+  const shown = list.slice(0, state.comboLimit);
+  $('#comboGrid').innerHTML = shown.length ? shown.map(m => {
+    const serHl = all(m.k).map(i => i + m.hlFrom);
+    return `<div class="card">
+      <div class="row"><span class="word">${esc(m.w)}</span><span class="num">${esc(m.label)} + ${m.num}</span></div>
+      ${plate([{t:state.st},{t:state.rto||'??'},{t:m.ser, hl:serHl, phIdx:m.phIdx},{t:m.num, hl:all(m.num.length)}])}
+    </div>`;
+  }).join('') : `<div class="empty">${state.series ? `No common words start in series ${esc(state.series)}. The number words above still work for you.` : 'No words match that filter.'}</div>`;
+  $('#comboMore').hidden = list.length <= state.comboLimit;
+}
+
+function renderCheck(){
+  const w = $('#check').value.toUpperCase().replace(/[^A-Z]/g,'');
+  const box = $('#verdict');
+  if (!w) { box.innerHTML = '<p class="hint">Find out whether a name or word can fit on your plate, and which number to book.</p>'; return; }
+  const fits = [];
+  if (numOk(w)) fits.push({why:'Book number ' + toDigits(w) + '. It works in any series.', segs:[{t:state.st},{t:state.rto||'??'},seriesSeg(),{t:toDigits(w), hl:all(w.length)}]});
+  for (let k = 1; k <= 2 && k < w.length; k++){
+    const s = w.slice(0,k), n = w.slice(k);
+    if (!seriesOk(s) || !numOk(n)) continue;
+    const why = k === 2 ? `Needs series ${s}, then number ${toDigits(n)}.` : `Needs any series ending in ${s} (like A${s}, C${s}), then number ${toDigits(n)}.`;
+    const serSeg = k === 2 ? {t:s, hl:[0,1]} : {t:'X'+s, hl:[1], phIdx:[0]};
+    fits.push({why, segs:[{t:state.st},{t:state.rto||'??'},serSeg,{t:toDigits(n), hl:all(n.length)}]});
+  }
+  const { outs } = fixedReadings();
+  if (w.length >= 3 && outs.some(o => o.startsWith(w))) fits.push({why:'Your state and RTO code already spell it.', segs:[{t:state.st, hl:all(2)},{t:state.rto, hl:all(w.length-2)},seriesSeg(),{t:'0000', ph:true}]});
+  if (fits.length){
+    box.innerHTML = `<span class="yes">${esc(w)} fits.</span>` + fits.map(f => `<div>${plate(f.segs)}<p class="note" style="margin-top:4px">${esc(f.why)}</p></div>`).join('');
+  } else {
+    const tail = [...w].reverse().findIndex(c => !MAP[c]);
+    const bad = [...new Set([...w].filter(c => !MAP[c]))];
+    let why;
+    const shortFit = !state.zeros ? null : [0,1,2].map(k => w.slice(k)).find(n => n.length < 4 && n.length >= 1 && [...n].every(c => MAP[c]) && (n.length === w.length || seriesOk(w.slice(0, w.length - n.length))));
+    if (w.length > 6) why = 'It is too long. A plate gives at most 2 series letters plus 4 digits.';
+    else if (shortFit) why = `Your plate prints 4 digits, so ${toDigits(shortFit)} shows as ${toDigits(shortFit).padStart(4,'0')} and reads ${shortFit.padStart(4,'O')}. If your RTO prints numbers as is, switch to "816 as is".`;
+    else if (!state.zeros && w[0] === 'O' && [...w].every(c => MAP[c])) why = `It starts with O. Printed as is, the leading 0 disappears. It only works on plates that print the zero.`;
+    else if (bad.length && tail === 0) why = `It ends in ${w.at(-1)}, and the number part can only make I, L, Z, S, G, B and O.`;
+    else if (/[IO]/.test(w.slice(0, Math.max(1, w.length - 4)))) why = 'The letter part would need I or O, which RTOs skip in series letters.';
+    else why = `The letters ${bad.join(', ') || 'here'} can't be placed in a valid series + number split.`;
+    box.innerHTML = `<span class="no">${esc(w)} doesn't fit.</span><p class="note">${esc(why)}</p>`;
+  }
+}
+
+function renderAll(){ renderFixed(); renderNumbers(); renderCombos(); renderCheck(); save(); }
+
+// Controls
+const stSel = $('#state'), dSel = $('#district'), rtoIn = $('#rto'), serIn = $('#series');
+stSel.innerHTML = STATES.map(([c,n]) => `<option value="${c}">${esc(n)} (${c})</option>`).join('');
+$('#legend').innerHTML = LEGEND.map(([d,l]) => `<div class="key${l==='—'?' off':''}"><b>${d}</b><span>${l}</span></div>`).join('');
+
+function fillDistricts(keepRto){
+  const list = DISTRICTS[state.st];
+  $('#districtField').hidden = !list;
+  if (list){
+    dSel.innerHTML = list.map(([n,c]) => `<option value="${c}">${esc(n)} — ${state.st} ${c}</option>`).join('');
+    if (keepRto && list.some(([,c]) => c === state.rto)) dSel.value = state.rto;
+    else if (!keepRto) state.rto = list[0][1];
+    $('#rtoHint').textContent = 'Filled from your district. Edit it if your RC shows a different code.';
+  } else {
+    if (!keepRto) state.rto = '';
+    $('#rtoHint').textContent = 'Enter your district’s RTO code. It is on your RC or any local plate, e.g. ' + state.st + ' 12.';
+  }
+  rtoIn.value = state.rto;
+}
+
+stSel.value = state.st; fillDistricts(true); serIn.value = state.series;
+stSel.addEventListener('change', () => { state.st = stSel.value; fillDistricts(false); renderAll(); });
+dSel.addEventListener('change', () => { state.rto = dSel.value; rtoIn.value = state.rto; renderAll(); });
+rtoIn.addEventListener('input', () => {
+  rtoIn.value = rtoIn.value.toUpperCase().replace(/[^A-Z0-9]/g,'');
+  state.rto = rtoIn.value;
+  const list = DISTRICTS[state.st]; if (list && list.some(([,c]) => c === state.rto)) dSel.value = state.rto;
+  renderAll();
+});
+serIn.addEventListener('input', () => {
+  serIn.value = serIn.value.toUpperCase().replace(/[^A-HJ-NP-Z]/g,'');
+  state.series = serIn.value; state.comboLimit = 24; renderAll();
+});
+function syncZeros(){
+  $('#zOn').setAttribute('aria-checked', String(state.zeros));
+  $('#zOff').setAttribute('aria-checked', String(!state.zeros));
+}
+$('#zOn').addEventListener('click', () => { state.zeros = true; state.comboLimit = 24; syncZeros(); renderAll(); });
+$('#zOff').addEventListener('click', () => { state.zeros = false; state.comboLimit = 24; syncZeros(); renderAll(); });
+syncZeros();
+$('#check').addEventListener('input', renderCheck);
+$('#comboFilter').addEventListener('input', () => { state.comboLimit = 24; renderCombos(); });
+$('#comboMore').addEventListener('click', () => { state.comboLimit += 48; renderCombos(); });
+
+renderAll();
+</script>
